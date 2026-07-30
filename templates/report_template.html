@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SentinelScan - 安全扫描报告</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: #0d1520;
+            color: #c8d6e5;
+            line-height: 1.7;
+        }
+        .report-container {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 40px 24px;
+        }
+        .report-header {
+            text-align: center;
+            padding-bottom: 30px;
+            border-bottom: 2px solid #1e2d3d;
+            margin-bottom: 40px;
+        }
+        .report-header h1 {
+            font-size: 2rem;
+            color: #00d4aa;
+            margin-bottom: 8px;
+        }
+        .report-header .subtitle {
+            color: #5a7a8a;
+            font-size: 0.95rem;
+        }
+        .meta-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin: 24px 0 0;
+        }
+        .meta-item {
+            background: #132030;
+            padding: 14px 18px;
+            border-radius: 8px;
+            border: 1px solid #1e2d3d;
+        }
+        .meta-item .label {
+            font-size: 0.78rem;
+            color: #5a7a8a;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+        }
+        .meta-item .value {
+            font-size: 1.05rem;
+            color: #c8d6e5;
+            word-break: break-all;
+        }
+        .section {
+            margin-bottom: 40px;
+        }
+        .section h2 {
+            font-size: 1.3rem;
+            color: #e0e6ed;
+            border-left: 4px solid #00d4aa;
+            padding-left: 14px;
+            margin-bottom: 20px;
+        }
+        .stats-row {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 30px;
+        }
+        .stat-card {
+            flex: 1;
+            min-width: 120px;
+            background: #132030;
+            border: 1px solid #1e2d3d;
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+        }
+        .stat-card .num {
+            font-size: 2rem;
+            font-weight: 700;
+        }
+        .stat-card .lbl {
+            font-size: 0.8rem;
+            color: #5a7a8a;
+            margin-top: 4px;
+        }
+        .chart-container {
+            max-width: 360px;
+            margin: 20px auto;
+        }
+        .vuln-card {
+            background: #132030;
+            border: 1px solid #1e2d3d;
+            border-radius: 10px;
+            padding: 18px 22px;
+            margin-bottom: 12px;
+            border-left: 4px solid;
+        }
+        .vuln-card .vuln-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .vuln-card .vuln-type {
+            font-weight: 600;
+            font-size: 0.95rem;
+        }
+        .vuln-card .risk-badge {
+            font-size: 0.75rem;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-weight: 600;
+            color: #fff;
+        }
+        .vuln-card .detail {
+            color: #7a8b99;
+            font-size: 0.9rem;
+        }
+        .vuln-card .param {
+            color: #00d4aa;
+            font-family: 'Consolas', monospace;
+            font-size: 0.85rem;
+            margin-top: 6px;
+        }
+        .no-vulns {
+            text-align: center;
+            padding: 40px;
+            color: #5a7a8a;
+            font-size: 1rem;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #132030;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        th, td {
+            padding: 12px 16px;
+            text-align: left;
+            border-bottom: 1px solid #1e2d3d;
+        }
+        th {
+            background: #0f1925;
+            color: #5a7a8a;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        td {
+            font-size: 0.9rem;
+        }
+        td code {
+            background: #0d1520;
+            padding: 3px 8px;
+            border-radius: 4px;
+            color: #00d4aa;
+            font-size: 0.85rem;
+        }
+        .disclaimer {
+            background: #1a0a0a;
+            border: 1px solid #3d2020;
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 40px;
+            color: #d48282;
+            font-size: 0.85rem;
+            text-align: center;
+        }
+        .report-footer {
+            text-align: center;
+            color: #3a4a5a;
+            font-size: 0.8rem;
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid #1e2d3d;
+        }
+    </style>
+</head>
+<body>
+    <div class="report-container">
+        <!-- 报告头部 -->
+        <div class="report-header">
+            <h1>SentinelScan 安全扫描报告</h1>
+            <p class="subtitle">自动化 Web 漏洞检测 &middot; 生成于 {{ generated_at }}</p>
+            <div class="meta-grid">
+                <div class="meta-item"><div class="label">扫描目标</div><div class="value">{{ target }}</div></div>
+                <div class="meta-item"><div class="label">扫描时间</div><div class="value">{{ scan_time }}</div></div>
+                <div class="meta-item"><div class="label">启用模块</div><div class="value">{{ modules|join(', ') }}</div></div>
+                <div class="meta-item"><div class="label">漏洞总数</div><div class="value">{{ total_vulns }}</div></div>
+            </div>
+        </div>
+
+        <!-- 统计概览 -->
+        <div class="section">
+            <h2>扫描概览</h2>
+            <div class="stats-row">
+                <div class="stat-card">
+                    <div class="num" style="color: #e74c3c;">{{ risk_counts['严重'] }}</div>
+                    <div class="lbl">严重</div>
+                </div>
+                <div class="stat-card">
+                    <div class="num" style="color: #e67e22;">{{ risk_counts['高危'] }}</div>
+                    <div class="lbl">高危</div>
+                </div>
+                <div class="stat-card">
+                    <div class="num" style="color: #f1c40f;">{{ risk_counts['中危'] }}</div>
+                    <div class="lbl">中危</div>
+                </div>
+                <div class="stat-card">
+                    <div class="num" style="color: #3498db;">{{ risk_counts['低危'] }}</div>
+                    <div class="lbl">低危</div>
+                </div>
+                <div class="stat-card">
+                    <div class="num" style="color: #95a5a6;">{{ risk_counts['信息'] }}</div>
+                    <div class="lbl">信息</div>
+                </div>
+                <div class="stat-card">
+                    <div class="num" style="color: #00d4aa;">{{ total_ports }}</div>
+                    <div class="lbl">开放端口</div>
+                </div>
+                <div class="stat-card">
+                    <div class="num" style="color: #00a8ff;">{{ total_dirs }}</div>
+                    <div class="lbl">发现目录</div>
+                </div>
+            </div>
+
+            {% if total_vulns > 0 %}
+            <div class="chart-container">
+                <canvas id="riskChart"></canvas>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- 漏洞详情 -->
+        <div class="section">
+            <h2>漏洞详情</h2>
+            {% if vulns %}
+                {% for vuln in vulns %}
+                <div class="vuln-card" style="border-left-color: {{ risk_colors.get(vuln.risk, '#95a5a6') }};">
+                    <div class="vuln-header">
+                        <span class="vuln-type">{{ vuln.get('type', '未知') }}</span>
+                        <span class="risk-badge" style="background: {{ risk_colors.get(vuln.risk, '#95a5a6') }};">
+                            {{ vuln.get('risk', '信息') }}
+                        </span>
+                    </div>
+                    <div class="detail">{{ vuln.get('detail', '') }}</div>
+                    {% if vuln.get('parameter') %}
+                    <div class="param">参数: <code>{{ vuln['parameter'] }}</code> &middot; Payload: <code>{{ vuln.get('payload', '') }}</code></div>
+                    {% endif %}
+                    {% if vuln.get('payload_desc') %}
+                    <div class="detail" style="margin-top:4px;">{{ vuln['payload_desc'] }}</div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="no-vulns">未发现漏洞，目标系统通过了基础安全检测。</div>
+            {% endif %}
+        </div>
+
+        <!-- 开放端口 -->
+        {% if open_ports %}
+        <div class="section">
+            <h2>开放端口</h2>
+            <table>
+                <thead><tr><th>端口</th><th>服务</th><th>状态</th></tr></thead>
+                <tbody>
+                {% for port in open_ports %}
+                <tr>
+                    <td><code>{{ port.port }}</code></td>
+                    <td>{{ port.service }}</td>
+                    <td style="color:#00d4aa;">{{ port.state }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- 发现目录 -->
+        {% if found_dirs %}
+        <div class="section">
+            <h2>发现的目录/文件</h2>
+            <table>
+                <thead><tr><th>路径</th><th>状态码</th><th>大小</th></tr></thead>
+                <tbody>
+                {% for dir_item in found_dirs %}
+                <tr>
+                    <td><code>{{ dir_item.url }}</code></td>
+                    <td>{{ dir_item.status }}</td>
+                    <td>{{ dir_item.size }} bytes</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- 免责声明 -->
+        <div class="disclaimer">
+            <strong>免责声明</strong><br>
+            本报告由 SentinelScan 自动生成，仅供授权的安全测试使用。<br>
+            未经目标系统所有者明确书面授权，禁止对任何系统进行扫描。<br>
+            使用者需自行承担因滥用本工具而产生的一切法律后果。
+        </div>
+
+        <div class="report-footer">
+            SentinelScan v1.0 &middot; Generated by {{ generated_at }}
+        </div>
+    </div>
+
+    {% if total_vulns > 0 %}
+    <script>
+        const ctx = document.getElementById('riskChart').getContext('2d');
+        new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['严重', '高危', '中危', '低危', '信息'],
+                datasets: [{
+                    data: [
+                        {{ risk_counts['严重'] }},
+                        {{ risk_counts['高危'] }},
+                        {{ risk_counts['中危'] }},
+                        {{ risk_counts['低危'] }},
+                        {{ risk_counts['信息'] }}
+                    ],
+                    backgroundColor: ['#e74c3c', '#e67e22', '#f1c40f', '#3498db', '#95a5a6'],
+                    borderColor: '#0d1520',
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { color: '#c8d6e5', padding: 16, font: { size: 13 } }
+                    }
+                }
+            }
+        });
+    </script>
+    {% endif %}
+</body>
+</html>

@@ -1,0 +1,12 @@
+# SentinelScan 扫描配置
+
+scan:
+  threads: 10          # 并发线程数
+  timeout: 5           # 请求超时（秒）
+  max_ports: 1024      # 端口扫描最大端口号
+  delay: 0.1           # 请求间隔（秒），避免触发 WAF
+
+http:
+  user_agent: "SentinelScan/1.0 (Security Assessment Tool)"
+  follow_redirects: true
+  verify_ssl: false

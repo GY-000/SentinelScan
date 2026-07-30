@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SentinelScan - Web Vulnerability Scanner</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>SentinelScan</h1>
+            <p>轻量级 Web 漏洞自动化检测平台</p>
+        </header>
+
+        <!-- 扫描表单 -->
+        <div class="scan-form" id="scanForm">
+            <div class="form-group">
+                <label for="target">目标 URL / IP</label>
+                <input type="text" id="target" placeholder="例如: https://example.com 或 192.168.1.1" autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label>扫描模块</label>
+                <div class="modules" id="modules">
+                    <label class="module-checkbox">
+                        <input type="checkbox" value="port" checked> 端口扫描
+                    </label>
+                    <label class="module-checkbox">
+                        <input type="checkbox" value="dir" checked> 目录枚举
+                    </label>
+                    <label class="module-checkbox">
+                        <input type="checkbox" value="sqli" checked> SQL 注入
+                    </label>
+                    <label class="module-checkbox">
+                        <input type="checkbox" value="xss" checked> XSS 检测
+                    </label>
+                </div>
+            </div>
+            <div class="form-group">
+                <button class="btn btn-primary" id="scanBtn" onclick="startScan()">开始扫描</button>
+            </div>
+            <p class="error-msg" id="formError"></p>
+        </div>
+
+        <!-- 进度区域 -->
+        <div class="progress-section" id="progressSection">
+            <h3>扫描进行中</h3>
+            <p class="status-text" id="statusText">初始化...</p>
+            <div class="progress-bar-bg">
+                <div class="progress-bar-fill" id="progressBar"></div>
+            </div>
+            <p class="status-text" id="progressPercent">0%</p>
+        </div>
+
+        <!-- 结果区域 -->
+        <div class="result-section" id="resultSection">
+            <h3>扫描完成</h3>
+            <p id="resultMsg"></p>
+            <button class="btn btn-link" id="viewReportBtn" style="display:none;" onclick="viewReport()">查看详细报告</button>
+        </div>
+
+        <footer>
+            SentinelScan v1.0 &middot; 仅用于授权的安全测试
+        </footer>
+    </div>
+
+    <script>
+        let currentTaskId = null;
+        let pollTimer = null;
+
+        function getSelectedModules() {
+            const checkboxes = document.querySelectorAll('#modules input[type="checkbox"]:checked');
+            return Array.from(checkboxes).map(cb => cb.value);
+        }
+
+        function startScan() {
+            const target = document.getElementById('target').value.trim();
+            const modules = getSelectedModules();
+
+            document.getElementById('formError').textContent = '';
+
+            if (!target) {
+                document.getElementById('formError').textContent = '请输入目标 URL 或 IP';
+                return;
+            }
+            if (modules.length === 0) {
+                document.getElementById('formError').textContent = '请至少选择一个扫描模块';
+                return;
+            }
+
+            // UI 切换
+            document.getElementById('scanForm').style.display = 'none';
+            document.getElementById('resultSection').style.display = 'none';
+            document.getElementById('progressSection').style.display = 'block';
+            document.getElementById('statusText').textContent = '正在发起扫描请求...';
+            document.getElementById('scanBtn').disabled = true;
+
+            fetch('/scan', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ target: target, modules: modules })
+            })
+            .then(resp => resp.json())
+            .then(data => {
+                if (data.error) {
+                    document.getElementById('formError').textContent = data.error;
+                    document.getElementById('scanForm').style.display = 'block';
+                    document.getElementById('progressSection').style.display = 'none';
+                    document.getElementById('scanBtn').disabled = false;
+                    return;
+                }
+                currentTaskId = data.task_id;
+                pollProgress();
+            })
+            .catch(err => {
+                document.getElementById('formError').textContent = '请求失败: ' + err;
+                document.getElementById('scanForm').style.display = 'block';
+                document.getElementById('progressSection').style.display = 'none';
+                document.getElementById('scanBtn').disabled = false;
+            });
+        }
+
+        function pollProgress() {
+            pollTimer = setInterval(() => {
+                fetch('/status/' + currentTaskId)
+                    .then(resp => resp.json())
+                    .then(data => {
+                        document.getElementById('progressBar').style.width = data.progress + '%';
+                        document.getElementById('progressPercent').textContent = data.progress + '%';
+                        document.getElementById('statusText').textContent = data.status;
+
+                        if (data.status === 'completed') {
+                            clearInterval(pollTimer);
+                            onScanComplete();
+                        }
+                    });
+            }, 800);
+        }
+
+        function onScanComplete() {
+            document.getElementById('progressSection').style.display = 'none';
+            document.getElementById('resultSection').style.display = 'block';
+            document.getElementById('resultMsg').textContent =
+                '目标 ' + (currentTaskId ? '' : '') + ' 的扫描已完成，点击下方按钮查看详细安全报告。';
+            document.getElementById('viewReportBtn').style.display = 'inline-block';
+            document.getElementById('scanBtn').disabled = false;
+        }
+
+        function viewReport() {
+            if (currentTaskId) {
+                window.open('/report/' + currentTaskId, '_blank');
+            }
+        }
+    </script>
+</body>
+</html>
